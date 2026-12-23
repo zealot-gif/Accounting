@@ -16,6 +16,7 @@
       input[type="date"],
       input[type="number"],
       input[type="text"],
+      input[type="password"],
       select {
         width: 100%;
         max-width: 100%;
@@ -35,8 +36,25 @@
 </head>
 <body class="bg-slate-100 text-slate-800 max-w-md mx-auto pb-10">
 
+  <!-- 通行密碼鎖定視窗 -->
+  <div id="auth-modal" class="fixed inset-0 bg-slate-900/90 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+    <form id="auth-form" class="bg-white rounded-2xl p-6 w-full max-w-sm shadow-2xl space-y-4">
+      <div class="text-center">
+        <div class="text-2xl mb-1">🔐</div>
+        <h2 class="text-lg font-bold text-slate-800">請輸入通行密碼</h2>
+        <p class="text-xs text-slate-400 mt-1">驗證後將自動記住於此裝置</p>
+      </div>
+      <input type="password" id="auth-input" required placeholder="輸入密碼" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-center tracking-widest">
+      <div id="auth-error" class="text-xs text-rose-500 text-center hidden">密碼錯誤，請重新輸入</div>
+      <button type="submit" class="w-full bg-slate-900 text-white py-3 rounded-xl font-bold">解鎖帳本</button>
+    </form>
+  </div>
+
   <!-- 頂部資產總覽卡片 -->
-  <div class="card-container bg-slate-900 text-white rounded-2xl p-5 mb-4 shadow-lg">
+  <div class="card-container bg-slate-900 text-white rounded-2xl p-5 mb-4 shadow-lg relative">
+    <button type="button" onclick="logoutToken()" title="清除密碼/鎖定" class="absolute top-4 right-4 text-xs text-slate-400 hover:text-white bg-slate-800 px-2 py-1 rounded-lg">
+      🔒 鎖定
+    </button>
     <div class="text-sm text-slate-400">真實總資產 (現金 + 股票現值)</div>
     <div id="netWorth" class="text-3xl font-bold mt-1">讀取中...</div>
     <div class="flex justify-between text-xs text-slate-300 mt-4 pt-3 border-t border-slate-700">
@@ -45,7 +63,7 @@
     </div>
   </div>
 
-  <!-- 切換分頁（3 個分頁） -->
+  <!-- 切換分頁 -->
   <div class="flex bg-slate-200 rounded-xl p-1 mb-4">
     <button onclick="switchTab('expense')" id="tab-expense" class="flex-1 py-2 rounded-lg font-medium bg-white shadow text-sm">日常記帳</button>
     <button onclick="switchTab('stock')" id="tab-stock" class="flex-1 py-2 rounded-lg font-medium text-slate-600 text-sm">股票投資</button>
@@ -126,7 +144,6 @@
 
   <!-- 3. 統計圖表分頁 -->
   <div id="panel-stats" class="hidden space-y-4">
-    <!-- 日期區間篩選卡片 -->
     <div class="card-container bg-white rounded-2xl p-4 shadow space-y-3">
       <div class="flex flex-wrap gap-1.5">
         <button type="button" onclick="setQuickRange('month')" class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 rounded-full text-xs font-medium">本月</button>
@@ -144,7 +161,6 @@
           <input type="date" id="stat-end" onchange="renderCharts()" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-sm">
         </div>
       </div>
-      <!-- 區間收支摘要 -->
       <div class="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100 text-center">
         <div>
           <div class="text-[11px] text-slate-400">區間支出</div>
@@ -161,7 +177,6 @@
       </div>
     </div>
 
-    <!-- 折線圖：總金額變動 -->
     <div class="card-container bg-white rounded-2xl p-4 shadow">
       <div class="text-sm font-bold text-slate-700 mb-2">累計現金變動趨勢</div>
       <div class="relative h-48 w-full">
@@ -169,7 +184,6 @@
       </div>
     </div>
 
-    <!-- 柱狀圖：各項目花費/收入（可點擊看明細） -->
     <div class="card-container bg-white rounded-2xl p-4 shadow space-y-3">
       <div class="flex justify-between items-center">
         <div class="text-sm font-bold text-slate-700">各項目排行 <span class="text-[11px] font-normal text-slate-400">(點柱子看明細)</span></div>
@@ -183,7 +197,6 @@
       </div>
     </div>
 
-    <!-- 點擊柱狀圖後顯示的明細卡片 -->
     <div id="detail-card" class="hidden card-container bg-white rounded-2xl p-4 shadow border-l-4 border-indigo-500">
       <div class="flex justify-between items-center mb-2">
         <div id="detail-title" class="text-sm font-bold text-slate-800">項目明細</div>
@@ -197,6 +210,8 @@
 
   <script>
     const API_URL = 'https://script.google.com/macros/s/AKfycbwlHDxh6LmQ5k8827M4MclJjEdZPyKT1RJJv9TnStjLXRoEnlVno3cW4yJwWtja3y2hJw/exec';
+    const TOKEN_KEY = 'acc_token';
+
     let expSign = -1;
     let allTransactions = [];
     let barMode = 'expense';
@@ -208,6 +223,42 @@
     document.getElementById('exp-date').value = today;
     document.getElementById('stk-date').value = today;
 
+    // --- 密碼管理 ---
+    function getToken() {
+      return localStorage.getItem(TOKEN_KEY) || '';
+    }
+
+    function showAuthModal(showError = false) {
+      document.getElementById('auth-modal').classList.remove('hidden');
+      document.getElementById('auth-error').classList.toggle('hidden', !showError);
+      document.getElementById('auth-input').value = '';
+      document.getElementById('auth-input').focus();
+    }
+
+    function hideAuthModal() {
+      document.getElementById('auth-modal').classList.add('hidden');
+      document.getElementById('auth-error').classList.add('hidden');
+    }
+
+    function logoutToken() {
+      localStorage.removeItem(TOKEN_KEY);
+      allTransactions = [];
+      document.getElementById('netWorth').innerText = '已鎖定';
+      document.getElementById('totalCash').innerText = '-';
+      document.getElementById('totalStock').innerText = '-';
+      showAuthModal(false);
+    }
+
+    document.getElementById('auth-form').onsubmit = (e) => {
+      e.preventDefault();
+      const inputKey = document.getElementById('auth-input').value.trim();
+      if (!inputKey) return;
+      localStorage.setItem(TOKEN_KEY, inputKey);
+      hideAuthModal();
+      loadSummary();
+    };
+
+    // --- 介面切換與工具 ---
     function switchTab(tab) {
       document.getElementById('form-expense').classList.toggle('hidden', tab !== 'expense');
       document.getElementById('form-stock').classList.toggle('hidden', tab !== 'stock');
@@ -219,9 +270,7 @@
       document.getElementById('tab-stock').className = tab === 'stock' ? activeCls : inactiveCls;
       document.getElementById('tab-stats').className = tab === 'stats' ? activeCls : inactiveCls;
 
-      if (tab === 'stats' && allTransactions.length > 0) {
-        renderCharts();
-      }
+      if (tab === 'stats' && allTransactions.length > 0) renderCharts();
     }
 
     function setExpSign(sign) {
@@ -277,10 +326,26 @@
       setTimeout(() => t.classList.add('hidden'), 2500);
     }
 
+    // --- 資料讀取（附帶 key 參數） ---
     async function loadSummary() {
+      const token = getToken();
+      if (!token) {
+        showAuthModal(false);
+        return;
+      }
+
+      document.getElementById('netWorth').innerText = '讀取中...';
       try {
-        const res = await fetch(API_URL);
+        const res = await fetch(`${API_URL}?key=${encodeURIComponent(token)}`);
         const data = await res.json();
+
+        if (data.error === 'UNAUTHORIZED') {
+          localStorage.removeItem(TOKEN_KEY);
+          document.getElementById('netWorth').innerText = '驗證失敗';
+          showAuthModal(true);
+          return;
+        }
+
         document.getElementById('netWorth').innerText = `NT$ ${Math.round(data.netWorth).toLocaleString()}`;
         document.getElementById('totalCash').innerText = `$${Math.round(data.totalCash).toLocaleString()}`;
         document.getElementById('totalStock').innerText = `$${Math.round(data.totalStock).toLocaleString()}`;
@@ -294,6 +359,7 @@
       }
     }
 
+    // --- 圖表繪製 ---
     function renderCharts() {
       const start = document.getElementById('stat-start').value || '2020-01-01';
       const end = document.getElementById('stat-end').value || today;
@@ -304,7 +370,6 @@
       const dailyMap = {};
       const itemMap = {};
 
-      // 計算區間起始前的餘額，讓折線圖反映真實累計金額
       let runningBalance = allTransactions
         .filter(t => t.date < start)
         .reduce((acc, t) => acc + t.amount, 0);
@@ -325,13 +390,12 @@
       document.getElementById('sum-income').innerText = `$${Math.round(sumInc).toLocaleString()}`;
       document.getElementById('sum-net').innerText = `$${Math.round(sumInc - sumExp).toLocaleString()}`;
 
-      // 1. 折線圖資料
       const sortedDates = Object.keys(dailyMap).sort();
       const trendLabels = [];
       const trendValues = [];
       sortedDates.forEach(d => {
         runningBalance += dailyMap[d];
-        trendLabels.push(d.slice(5)); // 只顯示 MM-DD
+        trendLabels.push(d.slice(5));
         trendValues.push(Math.round(runningBalance));
       });
 
@@ -361,10 +425,7 @@
         }
       });
 
-      // 2. 柱狀圖資料（取前 10 大項目）
-      const sortedItems = Object.entries(itemMap)
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 10);
+      const sortedItems = Object.entries(itemMap).sort((a, b) => b[1] - a[1]).slice(0, 10);
       const barLabels = sortedItems.map(i => i[0]);
       const barValues = sortedItems.map(i => Math.round(i[1]));
 
@@ -381,15 +442,13 @@
           }]
         },
         options: {
-          indexAxis: 'y', // 橫向柱狀圖，在手機上項目名稱比較好讀
+          indexAxis: 'y',
           responsive: true,
           maintainAspectRatio: false,
           plugins: { legend: { display: false } },
           onClick: (evt, elements) => {
             if (elements.length > 0) {
-              const idx = elements[0].index;
-              const selectedName = barLabels[idx];
-              showItemDetails(selectedName);
+              showItemDetails(barLabels[elements[0].index]);
             }
           },
           scales: {
@@ -408,13 +467,10 @@
       }).sort((a, b) => b.date.localeCompare(a.date));
 
       const card = document.getElementById('detail-card');
-      const title = document.getElementById('detail-title');
-      const list = document.getElementById('detail-list');
-
       const total = matches.reduce((s, m) => s + Math.abs(m.amount), 0);
-      title.innerText = `「${itemName}」共 ${matches.length} 筆（$${Math.round(total).toLocaleString()}）`;
+      document.getElementById('detail-title').innerText = `「${itemName}」共 ${matches.length} 筆（$${Math.round(total).toLocaleString()}）`;
 
-      list.innerHTML = matches.map(m => `
+      document.getElementById('detail-list').innerHTML = matches.map(m => `
         <div class="py-2 flex justify-between items-center">
           <div>
             <div class="text-xs text-slate-400">${m.date}</div>
@@ -430,8 +486,12 @@
       card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
 
+    // --- 表單送出（附帶 key 參數） ---
     document.getElementById('form-expense').onsubmit = async (e) => {
       e.preventDefault();
+      const token = getToken();
+      if (!token) { showAuthModal(false); return; }
+
       showToast('傳送中...');
       try {
         await fetch(API_URL, {
@@ -439,6 +499,7 @@
           mode: 'no-cors',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify({
+            key: token,
             type: 'expense',
             date: document.getElementById('exp-date').value,
             category: expSign === -1 ? '支出' : '收入',
@@ -457,12 +518,16 @@
 
     document.getElementById('form-stock').onsubmit = async (e) => {
       e.preventDefault();
+      const token = getToken();
+      if (!token) { showAuthModal(false); return; }
+
       let symbol = document.getElementById('stk-symbol').value;
       if (symbol === 'CUSTOM') {
         symbol = document.getElementById('stk-symbol-custom').value.trim().toUpperCase();
         if (!symbol) return;
         if (!symbol.includes(':')) symbol = 'TPE:' + symbol;
       }
+
       showToast('傳送中...');
       try {
         await fetch(API_URL, {
@@ -470,6 +535,7 @@
           mode: 'no-cors',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify({
+            key: token,
             type: 'stock',
             date: document.getElementById('stk-date').value,
             symbol: symbol,
