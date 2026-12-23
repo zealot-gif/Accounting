@@ -2,14 +2,54 @@
 <html lang="zh-TW">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>個人資產與記帳管家</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    /* 全域防溢出設定 */
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      overflow-x: hidden;
+      width: 100%;
+    }
+    /* 針對手機版螢幕的 @media 響應式調整 */
+    @media (max-width: 640px) {
+      body {
+        padding: 12px;
+      }
+      .card-container {
+        padding: 16px;
+        border-radius: 16px;
+      }
+      /* 修正手機原生 date / select 欄位寬度與內距不一致的問題 */
+      input[type="date"],
+      input[type="number"],
+      input[type="text"],
+      select {
+        width: 100%;
+        max-width: 100%;
+        min-height: 44px; /* 手指好點擊的標準高度 */
+        font-size: 16px;  /* 防止 iOS/部分手機點擊時自動放大畫面 */
+        -webkit-appearance: none;
+        appearance: none;
+        background-color: #ffffff;
+      }
+      .grid-2-mobile {
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+      }
+      #netWorth {
+        font-size: 1.75rem;
+      }
+    }
+  </style>
 </head>
-<body class="bg-slate-100 text-slate-800 p-4 max-w-md mx-auto">
+<body class="bg-slate-100 text-slate-800 max-w-md mx-auto">
 
   <!-- 頂部資產總覽卡片 -->
-  <div class="bg-slate-900 text-white rounded-2xl p-5 mb-5 shadow-lg">
+  <div class="card-container bg-slate-900 text-white rounded-2xl p-5 mb-4 shadow-lg">
     <div class="text-sm text-slate-400">真實總資產 (現金 + 股票現值)</div>
     <div id="netWorth" class="text-3xl font-bold mt-1">讀取中...</div>
     <div class="flex justify-between text-xs text-slate-300 mt-4 pt-3 border-t border-slate-700">
@@ -20,82 +60,81 @@
 
   <!-- 切換分頁 -->
   <div class="flex bg-slate-200 rounded-xl p-1 mb-4">
-    <button onclick="switchTab('expense')" id="tab-expense" class="flex-1 py-2 rounded-lg font-medium bg-white shadow">日常記帳</button>
-    <button onclick="switchTab('stock')" id="tab-stock" class="flex-1 py-2 rounded-lg font-medium text-slate-600">股票投資</button>
+    <button onclick="switchTab('expense')" id="tab-expense" class="flex-1 py-2 rounded-lg font-medium bg-white shadow text-sm">日常記帳</button>
+    <button onclick="switchTab('stock')" id="tab-stock" class="flex-1 py-2 rounded-lg font-medium text-slate-600 text-sm">股票投資</button>
   </div>
 
   <!-- 日常記帳表單 -->
-  <form id="form-expense" class="bg-white rounded-2xl p-5 shadow space-y-4">
+  <form id="form-expense" class="card-container bg-white rounded-2xl p-5 shadow space-y-4">
     <div>
       <label class="block text-xs font-medium text-slate-500 mb-1">日期</label>
-      <input type="date" id="exp-date" required class="w-full border rounded-lg p-2.5">
+      <input type="date" id="exp-date" required class="w-full border border-slate-300 rounded-lg px-3 py-2">
     </div>
     <div class="flex gap-2">
-      <button type="button" onclick="setExpSign(-1)" id="btn-out" class="flex-1 py-2 rounded-lg bg-rose-500 text-white font-medium">支出</button>
-      <button type="button" onclick="setExpSign(1)" id="btn-in" class="flex-1 py-2 rounded-lg bg-slate-100 text-slate-600 font-medium">收入</button>
+      <button type="button" onclick="setExpSign(-1)" id="btn-out" class="flex-1 py-2.5 rounded-lg bg-rose-500 text-white font-medium text-sm">支出</button>
+      <button type="button" onclick="setExpSign(1)" id="btn-in" class="flex-1 py-2.5 rounded-lg bg-slate-100 text-slate-600 font-medium text-sm">收入</button>
     </div>
     <div>
       <label class="block text-xs font-medium text-slate-500 mb-1">金額</label>
-      <input type="number" id="exp-amount" required placeholder="0" class="w-full border rounded-lg p-2.5 text-lg font-bold">
+      <input type="number" id="exp-amount" required placeholder="0" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-lg font-bold">
     </div>
     <div>
       <label class="block text-xs font-medium text-slate-500 mb-1">常見項目 (點擊快速填入)</label>
       <div class="flex flex-wrap gap-2 mb-2">
-        <button type="button" onclick="quickNote('金展/光榮自助餐')" class="px-2.5 py-1 bg-slate-100 rounded-full text-xs">自助餐</button>
-        <button type="button" onclick="quickNote('7-11')" class="px-2.5 py-1 bg-slate-100 rounded-full text-xs">7-11</button>
-        <button type="button" onclick="quickNote('全家')" class="px-2.5 py-1 bg-slate-100 rounded-full text-xs">全家</button>
-        <button type="button" onclick="quickNote('愛買')" class="px-2.5 py-1 bg-slate-100 rounded-full text-xs">愛買</button>
-        <button type="button" onclick="quickNote('gogoro')" class="px-2.5 py-1 bg-slate-100 rounded-full text-xs">gogoro</button>
+        <button type="button" onclick="quickNote('金展/光榮自助餐')" class="px-2.5 py-1.5 bg-slate-100 rounded-full text-xs">自助餐</button>
+        <button type="button" onclick="quickNote('7-11')" class="px-2.5 py-1.5 bg-slate-100 rounded-full text-xs">7-11</button>
+        <button type="button" onclick="quickNote('全家')" class="px-2.5 py-1.5 bg-slate-100 rounded-full text-xs">全家</button>
+        <button type="button" onclick="quickNote('愛買')" class="px-2.5 py-1.5 bg-slate-100 rounded-full text-xs">愛買</button>
+        <button type="button" onclick="quickNote('gogoro')" class="px-2.5 py-1.5 bg-slate-100 rounded-full text-xs">gogoro</button>
       </div>
-      <input type="text" id="exp-note" placeholder="備註項目" class="w-full border rounded-lg p-2.5">
+      <input type="text" id="exp-note" placeholder="備註項目" class="w-full border border-slate-300 rounded-lg px-3 py-2">
     </div>
     <button type="submit" class="w-full bg-slate-900 text-white py-3 rounded-xl font-bold">送出紀錄</button>
   </form>
 
   <!-- 股票投資表單 -->
-  <form id="form-stock" class="hidden bg-white rounded-2xl p-5 shadow space-y-4">
+  <form id="form-stock" class="hidden card-container bg-white rounded-2xl p-5 shadow space-y-4">
     <div>
       <label class="block text-xs font-medium text-slate-500 mb-1">日期</label>
-      <input type="date" id="stk-date" required class="w-full border rounded-lg p-2.5">
+      <input type="date" id="stk-date" required class="w-full border border-slate-300 rounded-lg px-3 py-2">
     </div>
-    <div class="grid grid-cols-2 gap-3">
+    <div class="grid grid-2-mobile gap-3">
       <div>
         <label class="block text-xs font-medium text-slate-500 mb-1">股票代碼</label>
-        <input type="text" id="stk-symbol" required placeholder="TPE:00929" list="stock-list" class="w-full border rounded-lg p-2.5">
-        <datalist id="stock-list">
-          <option value="TPE:00878"></option>
-          <option value="TPE:00929"></option>
-          <option value="TPE:00948B"></option>
-          <option value="TPE:2330"></option>
-          <option value="TPE:2890"></option>
-        </datalist>
+        <select id="stk-symbol" required class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white">
+          <option value="TPE:00878">TPE:00878</option>
+          <option value="TPE:00929">TPE:00929</option>
+          <option value="TPE:00948B">TPE:00948B</option>
+          <option value="TPE:2330">TPE:2330</option>
+          <option value="TPE:2890">TPE:2890</option>
+        </select>
       </div>
       <div>
         <label class="block text-xs font-medium text-slate-500 mb-1">動作</label>
-        <select id="stk-action" class="w-full border rounded-lg p-2.5 bg-white">
+        <select id="stk-action" class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white">
           <option value="買進">買進</option>
           <option value="賣出">賣出</option>
           <option value="配息">配息</option>
         </select>
       </div>
     </div>
-    <div class="grid grid-cols-2 gap-3">
+    <div class="grid grid-2-mobile gap-3">
       <div>
         <label class="block text-xs font-medium text-slate-500 mb-1">單價 / 配息總額</label>
-        <input type="number" step="0.01" id="stk-price" required class="w-full border rounded-lg p-2.5">
+        <input type="number" step="0.01" id="stk-price" required class="w-full border border-slate-300 rounded-lg px-3 py-2">
       </div>
       <div>
         <label class="block text-xs font-medium text-slate-500 mb-1">股數 (配息填0)</label>
-        <input type="number" id="stk-shares" required value="1000" class="w-full border rounded-lg p-2.5">
+        <input type="number" id="stk-shares" required value="1000" class="w-full border border-slate-300 rounded-lg px-3 py-2">
       </div>
     </div>
     <button type="submit" class="w-full bg-emerald-600 text-white py-3 rounded-xl font-bold">送出並連動現金</button>
   </form>
 
-  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 bg-slate-800 text-white px-4 py-2 rounded-full text-sm hidden shadow-lg"></div>
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 bg-slate-800 text-white px-4 py-2 rounded-full text-sm hidden shadow-lg z-50 whitespace-nowrap"></div>
 
   <script>
-    const API_URL = 'https://script.google.com/macros/s/AKfycbwlHDxh6LmQ5k8827M4MclJjEdZPyKT1RJJv9TnStjLXRoEnlVno3cW4yJwWtja3y2hJw/exec'; // 換成你的 Apps Script 部署網址
+    const API_URL = 'https://script.google.com/macros/s/AKfycbwlHDxh6LmQ5k8827M4MclJjEdZPyKT1RJJv9TnStjLXRoEnlVno3cW4yJwWtja3y2hJw/exec';
     let expSign = -1;
 
     // 初始化日期為今天
@@ -106,14 +145,22 @@
     function switchTab(tab) {
       document.getElementById('form-expense').classList.toggle('hidden', tab !== 'expense');
       document.getElementById('form-stock').classList.toggle('hidden', tab !== 'stock');
-      document.getElementById('tab-expense').className = tab === 'expense' ? 'flex-1 py-2 rounded-lg font-medium bg-white shadow' : 'flex-1 py-2 rounded-lg font-medium text-slate-600';
-      document.getElementById('tab-stock').className = tab === 'stock' ? 'flex-1 py-2 rounded-lg font-medium bg-white shadow' : 'flex-1 py-2 rounded-lg font-medium text-slate-600';
+      document.getElementById('tab-expense').className = tab === 'expense'
+        ? 'flex-1 py-2 rounded-lg font-medium bg-white shadow text-sm'
+        : 'flex-1 py-2 rounded-lg font-medium text-slate-600 text-sm';
+      document.getElementById('tab-stock').className = tab === 'stock'
+        ? 'flex-1 py-2 rounded-lg font-medium bg-white shadow text-sm'
+        : 'flex-1 py-2 rounded-lg font-medium text-slate-600 text-sm';
     }
 
     function setExpSign(sign) {
       expSign = sign;
-      document.getElementById('btn-out').className = sign === -1 ? 'flex-1 py-2 rounded-lg bg-rose-500 text-white font-medium' : 'flex-1 py-2 rounded-lg bg-slate-100 text-slate-600 font-medium';
-      document.getElementById('btn-in').className = sign === 1 ? 'flex-1 py-2 rounded-lg bg-emerald-500 text-white font-medium' : 'flex-1 py-2 rounded-lg bg-slate-100 text-slate-600 font-medium';
+      document.getElementById('btn-out').className = sign === -1
+        ? 'flex-1 py-2.5 rounded-lg bg-rose-500 text-white font-medium text-sm'
+        : 'flex-1 py-2.5 rounded-lg bg-slate-100 text-slate-600 font-medium text-sm';
+      document.getElementById('btn-in').className = sign === 1
+        ? 'flex-1 py-2.5 rounded-lg bg-emerald-500 text-white font-medium text-sm'
+        : 'flex-1 py-2.5 rounded-lg bg-slate-100 text-slate-600 font-medium text-sm';
     }
 
     function quickNote(text) {
@@ -128,7 +175,6 @@
     }
 
     async function loadSummary() {
-      if (API_URL === 'YOUR_APPS_SCRIPT_URL') return;
       try {
         const res = await fetch(API_URL);
         const data = await res.json();
@@ -137,44 +183,55 @@
         document.getElementById('totalStock').innerText = `$${Math.round(data.totalStock).toLocaleString()}`;
       } catch (e) {
         console.error(e);
+        document.getElementById('netWorth').innerText = '讀取失敗';
       }
     }
 
     document.getElementById('form-expense').onsubmit = async (e) => {
       e.preventDefault();
       showToast('傳送中...');
-      await fetch(API_URL, {
-        method: 'POST',
-        body: JSON.stringify({
-          type: 'expense',
-          date: document.getElementById('exp-date').value,
-          category: expSign === -1 ? '支出' : '收入',
-          amount: Number(document.getElementById('exp-amount').value) * expSign,
-          note: document.getElementById('exp-note').value
-        })
-      });
-      showToast('記帳成功！');
-      e.target.reset();
-      document.getElementById('exp-date').value = today;
-      loadSummary();
+      try {
+        await fetch(API_URL, {
+          method: 'POST',
+          mode: 'no-cors',
+          body: JSON.stringify({
+            type: 'expense',
+            date: document.getElementById('exp-date').value,
+            category: expSign === -1 ? '支出' : '收入',
+            amount: Number(document.getElementById('exp-amount').value) * expSign,
+            note: document.getElementById('exp-note').value
+          })
+        });
+        showToast('記帳成功！');
+        e.target.reset();
+        document.getElementById('exp-date').value = today;
+        setTimeout(loadSummary, 1000);
+      } catch (err) {
+        showToast('傳送失敗，請重試');
+      }
     };
 
     document.getElementById('form-stock').onsubmit = async (e) => {
       e.preventDefault();
       showToast('傳送中...');
-      await fetch(API_URL, {
-        method: 'POST',
-        body: JSON.stringify({
-          type: 'stock',
-          date: document.getElementById('stk-date').value,
-          symbol: document.getElementById('stk-symbol').value,
-          action: document.getElementById('stk-action').value,
-          price: Number(document.getElementById('stk-price').value),
-          shares: Number(document.getElementById('stk-shares').value)
-        })
-      });
-      showToast('股票與現金已同步！');
-      loadSummary();
+      try {
+        await fetch(API_URL, {
+          method: 'POST',
+          mode: 'no-cors',
+          body: JSON.stringify({
+            type: 'stock',
+            date: document.getElementById('stk-date').value,
+            symbol: document.getElementById('stk-symbol').value,
+            action: document.getElementById('stk-action').value,
+            price: Number(document.getElementById('stk-price').value),
+            shares: Number(document.getElementById('stk-shares').value)
+          })
+        });
+        showToast('股票與現金已同步！');
+        setTimeout(loadSummary, 1000);
+      } catch (err) {
+        showToast('傳送失敗，請重試');
+      }
     };
 
     loadSummary();
