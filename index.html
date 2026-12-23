@@ -6,32 +6,19 @@
   <title>個人資產與記帳管家</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
-    /* 全域防溢出設定 */
-    * {
-      box-sizing: border-box;
-    }
-    body {
-      overflow-x: hidden;
-      width: 100%;
-    }
-    /* 針對手機版螢幕的 @media 響應式調整 */
+    * { box-sizing: border-box; }
+    body { overflow-x: hidden; width: 100%; }
     @media (max-width: 640px) {
-      body {
-        padding: 12px;
-      }
-      .card-container {
-        padding: 16px;
-        border-radius: 16px;
-      }
-      /* 修正手機原生 date / select 欄位寬度與內距不一致的問題 */
+      body { padding: 12px; }
+      .card-container { padding: 16px; border-radius: 16px; }
       input[type="date"],
       input[type="number"],
       input[type="text"],
       select {
         width: 100%;
         max-width: 100%;
-        min-height: 44px; /* 手指好點擊的標準高度 */
-        font-size: 16px;  /* 防止 iOS/部分手機點擊時自動放大畫面 */
+        min-height: 44px;
+        font-size: 16px;
         -webkit-appearance: none;
         appearance: none;
         background-color: #ffffff;
@@ -40,9 +27,7 @@
         grid-template-columns: 1fr 1fr;
         gap: 10px;
       }
-      #netWorth {
-        font-size: 1.75rem;
-      }
+      #netWorth { font-size: 1.75rem; }
     }
   </style>
 </head>
@@ -101,12 +86,13 @@
     <div class="grid grid-2-mobile gap-3">
       <div>
         <label class="block text-xs font-medium text-slate-500 mb-1">股票代碼</label>
-        <select id="stk-symbol" required class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white">
+        <select id="stk-symbol" onchange="toggleCustomSymbol()" required class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white">
           <option value="TPE:00878">TPE:00878</option>
           <option value="TPE:00929">TPE:00929</option>
           <option value="TPE:00948B">TPE:00948B</option>
           <option value="TPE:2330">TPE:2330</option>
           <option value="TPE:2890">TPE:2890</option>
+          <option value="CUSTOM">➕ 其他 (手動輸入)</option>
         </select>
       </div>
       <div>
@@ -118,6 +104,13 @@
         </select>
       </div>
     </div>
+
+    <!-- 手動輸入股票代碼區塊（平時隱藏） -->
+    <div id="custom-symbol-wrap" class="hidden">
+      <label class="block text-xs font-medium text-slate-500 mb-1">輸入新股票代碼（免打 TPE:）</label>
+      <input type="text" id="stk-symbol-custom" placeholder="例如：2912 或 3711" class="w-full border border-emerald-400 rounded-lg px-3 py-2">
+    </div>
+
     <div class="grid grid-2-mobile gap-3">
       <div>
         <label class="block text-xs font-medium text-slate-500 mb-1">單價 / 配息總額</label>
@@ -137,7 +130,6 @@
     const API_URL = 'https://script.google.com/macros/s/AKfycbwlHDxh6LmQ5k8827M4MclJjEdZPyKT1RJJv9TnStjLXRoEnlVno3cW4yJwWtja3y2hJw/exec';
     let expSign = -1;
 
-    // 初始化日期為今天
     const today = new Date().toISOString().split('T')[0];
     document.getElementById('exp-date').value = today;
     document.getElementById('stk-date').value = today;
@@ -161,6 +153,15 @@
       document.getElementById('btn-in').className = sign === 1
         ? 'flex-1 py-2.5 rounded-lg bg-emerald-500 text-white font-medium text-sm'
         : 'flex-1 py-2.5 rounded-lg bg-slate-100 text-slate-600 font-medium text-sm';
+    }
+
+    function toggleCustomSymbol() {
+      const isCustom = document.getElementById('stk-symbol').value === 'CUSTOM';
+      const wrap = document.getElementById('custom-symbol-wrap');
+      const input = document.getElementById('stk-symbol-custom');
+      wrap.classList.toggle('hidden', !isCustom);
+      input.required = isCustom;
+      if (isCustom) input.focus();
     }
 
     function quickNote(text) {
@@ -194,6 +195,7 @@
         await fetch(API_URL, {
           method: 'POST',
           mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify({
             type: 'expense',
             date: document.getElementById('exp-date').value,
@@ -202,10 +204,10 @@
             note: document.getElementById('exp-note').value
           })
         });
-        showToast('記帳成功！');
+        showToast('記帳已送出！');
         e.target.reset();
         document.getElementById('exp-date').value = today;
-        setTimeout(loadSummary, 1000);
+        setTimeout(loadSummary, 1500);
       } catch (err) {
         showToast('傳送失敗，請重試');
       }
@@ -213,22 +215,34 @@
 
     document.getElementById('form-stock').onsubmit = async (e) => {
       e.preventDefault();
+      let symbol = document.getElementById('stk-symbol').value;
+      if (symbol === 'CUSTOM') {
+        symbol = document.getElementById('stk-symbol-custom').value.trim().toUpperCase();
+        if (!symbol) return;
+        if (!symbol.includes(':')) symbol = 'TPE:' + symbol;
+      }
+
       showToast('傳送中...');
       try {
         await fetch(API_URL, {
           method: 'POST',
           mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify({
             type: 'stock',
             date: document.getElementById('stk-date').value,
-            symbol: document.getElementById('stk-symbol').value,
+            symbol: symbol,
             action: document.getElementById('stk-action').value,
             price: Number(document.getElementById('stk-price').value),
             shares: Number(document.getElementById('stk-shares').value)
           })
         });
-        showToast('股票與現金已同步！');
-        setTimeout(loadSummary, 1000);
+        showToast('股票與現金已送出！');
+        document.getElementById('stk-price').value = '';
+        if (document.getElementById('stk-symbol').value === 'CUSTOM') {
+          document.getElementById('stk-symbol-custom').value = '';
+        }
+        setTimeout(loadSummary, 1500);
       } catch (err) {
         showToast('傳送失敗，請重試');
       }
