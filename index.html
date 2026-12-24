@@ -32,7 +32,6 @@
       }
       #netWorth { font-size: 1.75rem; }
     }
-    /* 讓手指在趨勢圖上滑動查游標時更順手 */
     #trendChart {
       touch-action: pan-y;
     }
@@ -181,14 +180,16 @@
       </div>
     </div>
 
-    <!-- 複合圖：累計現金變動趨勢＋每日收支疊加細柱＋十字游標 -->
+    <!-- 複合圖：總資產快照曲線＋累計現金折線＋每日收支疊加細柱＋十字游標 -->
     <div class="card-container bg-white rounded-2xl p-4 shadow">
-      <div class="flex justify-between items-center mb-2">
-        <div class="text-sm font-bold text-slate-700">累計現金變動趨勢</div>
-        <div class="flex items-center gap-2 text-[10px] text-slate-500">
-          <span class="flex items-center gap-1"><i class="inline-block w-2 h-2 rounded-sm bg-emerald-500"></i>收入↑</span>
-          <span class="flex items-center gap-1"><i class="inline-block w-2 h-2 rounded-sm bg-rose-500"></i>支出↓</span>
-        </div>
+      <div class="flex justify-between items-center mb-1">
+        <div class="text-sm font-bold text-slate-700">資產與現金變動趨勢</div>
+      </div>
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-slate-500 mb-2">
+        <span class="flex items-center gap-1"><i class="inline-block w-3 h-0.5 bg-amber-500"></i>總資產(快照)</span>
+        <span class="flex items-center gap-1"><i class="inline-block w-3 h-0.5 bg-indigo-500"></i>累計現金</span>
+        <span class="flex items-center gap-1"><i class="inline-block w-2 h-2 rounded-sm bg-emerald-500"></i>收入↑</span>
+        <span class="flex items-center gap-1"><i class="inline-block w-2 h-2 rounded-sm bg-rose-500"></i>支出↓</span>
       </div>
       <div class="relative h-64 w-full">
         <canvas id="trendChart"></canvas>
@@ -226,6 +227,7 @@
 
     let expSign = -1;
     let allTransactions = [];
+    let allSnapshots = [];
     let barMode = 'expense';
     let trendChartInstance = null;
     let barChartInstance = null;
@@ -235,7 +237,7 @@
     document.getElementById('exp-date').value = today;
     document.getElementById('stk-date').value = today;
 
-    // 股市風格十字游標插件（繪製垂直與水平虛線）
+    // 股市風格十字游標插件
     const crosshairPlugin = {
       id: 'crosshairPlugin',
       afterDraw(chart) {
@@ -245,7 +247,6 @@
         const { ctx, chartArea: { top, bottom, left, right } } = chart;
         const activePoint = tooltip._active[0];
         const x = activePoint.element.x;
-        // 優先讓水平線貼在折線（datasetIndex === 0）的點上
         const lineEl = tooltip._active.find(p => p.datasetIndex === 0)?.element || activePoint.element;
         const y = lineEl.y;
 
@@ -254,11 +255,8 @@
         ctx.setLineDash([4, 4]);
         ctx.lineWidth = 1;
         ctx.strokeStyle = 'rgba(100, 116, 139, 0.75)';
-
-        // 垂直線
         ctx.moveTo(x, top);
         ctx.lineTo(x, bottom);
-        // 水平線
         if (y >= top && y <= bottom) {
           ctx.moveTo(left, y);
           ctx.lineTo(right, y);
@@ -286,6 +284,7 @@
     function logoutToken() {
       localStorage.removeItem(TOKEN_KEY);
       allTransactions = [];
+      allSnapshots = [];
       document.getElementById('netWorth').innerText = '已鎖定';
       document.getElementById('totalCash').innerText = '-';
       document.getElementById('totalStock').innerText = '-';
@@ -313,7 +312,7 @@
       document.getElementById('tab-stock').className = tab === 'stock' ? activeCls : inactiveCls;
       document.getElementById('tab-stats').className = tab === 'stats' ? activeCls : inactiveCls;
 
-      if (tab === 'stats' && allTransactions.length > 0) renderCharts();
+      if (tab === 'stats' && (allTransactions.length > 0 || allSnapshots.length > 0)) renderCharts();
     }
 
     function setExpSign(sign) {
@@ -393,6 +392,10 @@
           allTransactions = data.transactions.filter(t => /^\d{4}-\d{2}-\d{2}$/.test(t.date));
           allTransactions.sort((a, b) => a.date.localeCompare(b.date));
         }
+        if (Array.isArray(data.snapshots)) {
+          allSnapshots = data.snapshots.filter(s => /^\d{4}-\d{2}-\d{2}$/.test(s.date));
+          allSnapshots.sort((a, b) => a.date.localeCompare(b.date));
+        }
       } catch (e) {
         console.error(e);
         document.getElementById('netWorth').innerText = '讀取失敗';
@@ -405,11 +408,14 @@
       const end = document.getElementById('stat-end').value || today;
 
       currentFiltered = allTransactions.filter(t => t.date >= start && t.date <= end);
+      const filteredSnaps = allSnapshots.filter(s => s.date >= start && s.date <= end);
 
       let sumExp = 0, sumInc = 0;
       const dailyMap = {};
       const dailyIncItems = {};
       const dailyExpItems = {};
+      const snapMap = {};
+      const dateSet = new Set();
       const itemMap = {};
 
       let runningBalance = allTransactions
@@ -417,6 +423,7 @@
         .reduce((acc, t) => acc + t.amount, 0);
 
       currentFiltered.forEach(t => {
+        dateSet.add(t.date);
         if (t.amount < 0) {
           sumExp += Math.abs(t.amount);
           if (!dailyExpItems[t.date]) dailyExpItems[t.date] = [];
@@ -435,21 +442,28 @@
         }
       });
 
+      filteredSnaps.forEach(s => {
+        dateSet.add(s.date);
+        snapMap[s.date] = s;
+      });
+
       document.getElementById('sum-expense').innerText = `$${Math.round(sumExp).toLocaleString()}`;
       document.getElementById('sum-income').innerText = `$${Math.round(sumInc).toLocaleString()}`;
       document.getElementById('sum-net').innerText = `$${Math.round(sumInc - sumExp).toLocaleString()}`;
 
-      // 準備複合圖 X 軸與累計現金折線
-      const sortedDates = Object.keys(dailyMap).sort();
+      // 合併交易日期與快照日期，確保總資產曲線不會漏掉任何一天
+      const sortedDates = Array.from(dateSet).sort();
       const trendLabels = [];
-      const trendValues = [];
+      const cashValues = [];
+      const netWorthValues = [];
       let maxIncCount = 0;
       let maxExpCount = 0;
 
       sortedDates.forEach(d => {
-        runningBalance += dailyMap[d];
+        runningBalance += (dailyMap[d] || 0);
         trendLabels.push(d.slice(5));
-        trendValues.push(Math.round(runningBalance));
+        cashValues.push(Math.round(runningBalance));
+        netWorthValues.push(snapMap[d] ? Math.round(snapMap[d].netWorth) : null);
         maxIncCount = Math.max(maxIncCount, (dailyIncItems[d] || []).length);
         maxExpCount = Math.max(maxExpCount, (dailyExpItems[d] || []).length);
       });
@@ -468,7 +482,7 @@
           borderWidth: 0.5,
           barThickness: sortedDates.length > 40 ? 2 : 5,
           maxBarThickness: 6,
-          order: 2
+          order: 3
         });
       }
 
@@ -485,7 +499,7 @@
           borderWidth: 0.5,
           barThickness: sortedDates.length > 40 ? 2 : 5,
           maxBarThickness: 6,
-          order: 2
+          order: 3
         });
       }
 
@@ -497,7 +511,7 @@
             {
               type: 'line',
               label: '累計現金',
-              data: trendValues,
+              data: cashValues,
               yAxisID: 'yLine',
               borderColor: '#6366f1',
               backgroundColor: 'rgba(99, 102, 241, 0.08)',
@@ -507,6 +521,22 @@
               pointRadius: 0,
               pointHoverRadius: 4,
               pointHoverBackgroundColor: '#6366f1',
+              order: 2
+            },
+            {
+              type: 'line',
+              label: '總資產',
+              data: netWorthValues,
+              yAxisID: 'yLine',
+              borderColor: '#f59e0b',
+              backgroundColor: 'transparent',
+              borderWidth: 2.5,
+              spanGaps: true,
+              tension: 0.25,
+              pointRadius: filteredSnaps.length <= 15 ? 3 : 0,
+              pointBackgroundColor: '#f59e0b',
+              pointHoverRadius: 5,
+              pointHoverBackgroundColor: '#f59e0b',
               order: 1
             },
             ...barDatasets
@@ -528,15 +558,17 @@
               bodyFont: { size: 11 },
               padding: 10,
               cornerRadius: 8,
-              // 自訂提示內容：只顯示累計現金＋當天真實有發生的收入與支出明細
               filter: (item) => item.datasetIndex === 0,
               callbacks: {
-                title: (items) => {
-                  if (!items.length) return '';
-                  return sortedDates[items[0].dataIndex];
-                },
+                title: (items) => items.length ? sortedDates[items[0].dataIndex] : '',
                 label: (ctx) => {
-                  return `累計現金: NT$ ${Math.round(ctx.parsed.y).toLocaleString()}`;
+                  const d = sortedDates[ctx.dataIndex];
+                  const snap = snapMap[d];
+                  const lines = [`累計現金: NT$ ${Math.round(ctx.parsed.y).toLocaleString()}`];
+                  if (snap) {
+                    lines.push(`總資產: NT$ ${Math.round(snap.netWorth).toLocaleString()} (股票 $${Math.round(snap.stock).toLocaleString()})`);
+                  }
+                  return lines;
                 },
                 afterBody: (items) => {
                   if (!items.length) return [];
@@ -568,7 +600,7 @@
               position: 'left',
               ticks: {
                 font: { size: 10 },
-                callback: (v) => v >= 10000 ? `${(v / 10000).toFixed(1)}萬` : v
+                callback: (v) => Math.abs(v) >= 10000 ? `${(v / 10000).toFixed(1)}萬` : v
               },
               grid: { color: 'rgba(148, 163, 184, 0.15)' }
             },
